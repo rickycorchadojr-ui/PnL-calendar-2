@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="P&L">
+<title>P&amp;L Calendar</title>
+<style>
+  :root{
+    --pos:#c8e6c9;
+    --neg:#f4c7c3;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{
+    margin:0; padding:0;
+    width:100%; height:100%;
+    background:#fff; color:#000;
+    font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;
+    overflow:hidden;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .app{
+    display:flex;
+    flex-direction:column;
+    width:100vw;
+    height:100vh;
+    height:100dvh;
+  }
+
+  /* account toggle */
+  .acctbar{
+    display:flex;
+    justify-content:center;
+    gap:0;
+    padding:6px 0 0;
+    flex:none;
+  }
+  .acctbtn{
+    font-family:inherit;
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:.05em;
+    width:38px;
+    height:26px;
+    border:1px solid #000;
+    background:#fff;
+    color:#000;
+    cursor:pointer;
+  }
+  .acctbtn + .acctbtn{ border-left:none; }
+  .acctbtn.active{ background:#000; color:#fff; }
+  .acctbtn:active{ opacity:.6; }
+  .acctname{
+    text-align:center;
+    font-size:12px;
+    font-weight:700;
+    letter-spacing:.08em;
+    padding:4px 0 2px;
+    cursor:pointer;
+    color:#000;
+    flex:none;
+  }
+  .acctname.empty{
+    color:#999;
+    font-weight:400;
+    font-style:italic;
+  }
+  .acctname:active{ opacity:.5; }
+
+  /* header */
+  .header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:6px 10px;
+    flex:none;
+  }
+  .navbtn{
+    background:none;
+    border:none;
+    font-size:30px;
+    color:#000;
+    cursor:pointer;
+    padding:4px 16px;
+    line-height:1;
+    font-family:inherit;
+  }
+  .navbtn:active{ opacity:.4; }
+  .title{
+    font-size:19px;
+    font-weight:700;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    cursor:pointer;
+  }
+  .title:active{ opacity:.4; }
+
+  /* grid (weekday header row + day cells, unified so columns always align) */
+  .grid{
+    flex:1;
+    display:grid;
+    grid-template-columns:repeat(7,1fr);
+    border-left:1px solid #000;
+    border-top:1px solid #000;
+    min-height:0;
+  }
+  .hcell{
+    text-align:center;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:.05em;
+    padding:4px 0;
+    border-right:1px solid #000;
+    border-bottom:1px solid #000;
+    background:#fff;
+  }
+  .cell{
+    position:relative;
+    border-right:1px solid #000;
+    border-bottom:1px solid #000;
+    background:#fff;
+  }
+  .cell.filled{ cursor:pointer; }
+  .cell.filled:active{ opacity:.6; }
+  .cell.pos{ background:var(--pos); }
+  .cell.neg{ background:var(--neg); }
+  .daynum{
+    position:absolute;
+    top:2px;
+    right:5px;
+    font-size:11px;
+    font-weight:500;
+    color:#000;
+  }
+  .weektotal{
+    position:absolute;
+    top:2px;
+    left:4px;
+    z-index:2;
+    max-width:calc(100% - 34px);
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    font-size:clamp(8px,1.45vw,11px);
+    line-height:1.15;
+    font-weight:800;
+    color:#000;
+  }
+  .value{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:2px;
+    color:#000;
+    padding:12px 4px 3px;
+    text-align:center;
+  }
+  .mainvalue{
+    font-size:clamp(13px,2.6vw,24px);
+    line-height:1;
+    font-weight:800;
+  }
+  .running{
+    font-size:clamp(9px,1.6vw,13px);
+    line-height:1;
+    font-weight:650;
+    opacity:.72;
+  }
+
+  /* jump overlay */
+  .overlay{
+    position:fixed;
+    inset:0;
+    background:#fff;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index:20;
+  }
+  .overlay.show{ display:flex; }
+  .jumpbox{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+  }
+  .jumprow{
+    display:flex;
+    gap:12px;
+  }
+  .jumprow select, .jumprow input{
+    font-family:inherit;
+    font-size:20px;
+    padding:8px 10px;
+    border:1px solid #000;
+    background:#fff;
+    color:#000;
+    text-align:center;
+  }
+  .jumprow input{ width:90px; }
+  .jumpbtns{ display:flex; gap:12px; }
+  .jumpbtns button{
+    font-family:inherit;
+    font-size:15px;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    padding:9px 22px;
+    border:1px solid #000;
+    cursor:pointer;
+    background:#fff;
+    color:#000;
+  }
+  .jumpbtns button.go{ background:#000; color:#fff; }
+  .jumpbtns button:active{ opacity:.6; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="acctbar">
+    <button class="acctbtn" id="acct1Btn">1</button>
+    <button class="acctbtn" id="acct2Btn">2</button>
+  </div>
+  <div class="acctname" id="acctNameEl">Tap to name</div>
+  <div class="header">
+    <button class="navbtn" id="prevBtn" aria-label="Previous month">‹</button>
+    <div class="title" id="titleEl">Month YYYY</div>
+    <button class="navbtn" id="nextBtn" aria-label="Next month">›</button>
+  </div>
+  <div class="grid" id="gridEl"></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="jumpbox">
+    <div class="jumprow">
+      <select id="jumpMonth"></select>
+      <input id="jumpYear" type="number" inputmode="numeric" />
+    </div>
+    <div class="jumpbtns">
+      <button id="jumpCancel">Cancel</button>
+      <button class="go" id="jumpGo">Go</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+const el = id => document.getElementById(id);
+
+const today = new Date();
+let viewYear = today.getFullYear();
+let viewMonth = today.getMonth(); // 0-indexed
+let currentAccount = 1; // 1 or 2
+let monthData = {}; // { "1": 150, "2": -30, ... } for the currently viewed month + account
+
+function monthKey(y, m, account){
+  const base = `pnl:${y}-${String(m + 1).padStart(2, '0')}`;
+  // Account 1 keeps the original (un-namespaced) key so data entered
+  // before the two-account feature existed is preserved as-is.
+  return account === 2 ? `pnl:acct2:${y}-${String(m + 1).padStart(2, '0')}` : base;
+}
+
+function loadMonth(y, m, account){
+  try {
+    const raw = localStorage.getItem(monthKey(y, m, account));
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveMonth(y, m, account, data){
+  try {
+    localStorage.setItem(monthKey(y, m, account), JSON.stringify(data));
+  } catch (e) {
+    console.error('Storage save failed', e);
+  }
+}
+
+function nameKey(account){
+  return `pnl:acctname:${account}`;
+}
+
+function loadName(account){
+  try {
+    return localStorage.getItem(nameKey(account)) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function saveName(account, name){
+  try {
+    localStorage.setItem(nameKey(account), name);
+  } catch (e) {
+    console.error('Storage save failed', e);
+  }
+}
+
+function daysInMonth(y, m){
+  return new Date(y, m + 1, 0).getDate();
+}
+
+function firstWeekday(y, m){
+  return new Date(y, m, 1).getDay(); // 0 = Sunday
+}
+
+function formatValue(v){
+  const rounded = Math.round(v * 100) / 100;
+  const sign = rounded > 0 ? '+' : '';
+  return sign + rounded.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+const WEEKDAY_LABELS = ['SU','MO','TU','WE','TH','FR','SA'];
+
+function render(){
+  el('titleEl').textContent = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+  el('acct1Btn').classList.toggle('active', currentAccount === 1);
+  el('acct2Btn').classList.toggle('active', currentAccount === 2);
+
+  const name = loadName(currentAccount);
+  const nameEl = el('acctNameEl');
+  nameEl.textContent = name || 'Tap to name';
+  nameEl.classList.toggle('empty', !name);
+
+  monthData = loadMonth(viewYear, viewMonth, currentAccount);
+
+  const total = daysInMonth(viewYear, viewMonth);
+  const startDow = firstWeekday(viewYear, viewMonth);
+  const cellCount = startDow + total;
+  const rows = Math.ceil(cellCount / 7);
+
+  // Pre-calculate each Sunday-through-Saturday row's final total and
+  // the running total shown beneath every entered daily P&L. For a
+  // week that crosses a month boundary, adjacent-month entries are
+  // included so the number remains a true weekly result.
+  const weeklyTotals = Array(rows).fill(0);
+  const weekHasData = Array(rows).fill(false);
+  const runningTotals = {};
+  const monthCache = new Map();
+
+  function valueForDate(date){
+    const y = date.getFullYear();
+    const m = date.getMonth();
+    const key = `${y}-${m}`;
+    if (!monthCache.has(key)){
+      monthCache.set(key, (y === viewYear && m === viewMonth)
+        ? monthData
+        : loadMonth(y, m, currentAccount));
+    }
+    const data = monthCache.get(key);
+    const value = data[date.getDate()];
+    return value === undefined || value === null ? null : (Number(value) || 0);
+  }
+
+  for (let row = 0; row < rows; row++){
+    let running = 0;
+    for (let col = 0; col < 7; col++){
+      const relativeDay = row * 7 + col - startDow + 1;
+      const date = new Date(viewYear, viewMonth, relativeDay);
+      const value = valueForDate(date);
+      if (value !== null){
+        running += value;
+        weekHasData[row] = true;
+      }
+      if (date.getFullYear() === viewYear &&
+          date.getMonth() === viewMonth &&
+          value !== null){
+        runningTotals[date.getDate()] = running;
+      }
+    }
+    weeklyTotals[row] = running;
+  }
+
+  const grid = el('gridEl');
+  grid.style.gridTemplateRows = `auto repeat(${rows}, 1fr)`;
+  grid.innerHTML = '';
+
+  WEEKDAY_LABELS.forEach(label => {
+    const h = document.createElement('div');
+    h.className = 'hcell';
+    h.textContent = label;
+    grid.appendChild(h);
+  });
+
+  for (let i = 0; i < rows * 7; i++){
+    const dayNum = i - startDow + 1;
+    const row = Math.floor(i / 7);
+    const col = i % 7;
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+
+    // The first cell of every calendar row carries that week's final sum.
+    // Empty weeks stay visually blank rather than displaying a misleading zero.
+    if (col === 0 && weekHasData[row]){
+      const weekTotal = document.createElement('div');
+      weekTotal.className = 'weektotal';
+      weekTotal.textContent = `W ${formatValue(weeklyTotals[row])}`;
+      weekTotal.setAttribute('aria-label', `Week total ${formatValue(weeklyTotals[row])}`);
+      cell.appendChild(weekTotal);
+    }
+
+    if (dayNum >= 1 && dayNum <= total){
+      cell.classList.add('filled');
+      const value = monthData[dayNum];
+
+      const dn = document.createElement('div');
+      dn.className = 'daynum';
+      dn.textContent = dayNum;
+      cell.appendChild(dn);
+
+      if (value !== undefined && value !== null){
+        if (value > 0) cell.classList.add('pos');
+        else if (value < 0) cell.classList.add('neg');
+        const val = document.createElement('div');
+        val.className = 'value';
+
+        const main = document.createElement('div');
+        main.className = 'mainvalue';
+        main.textContent = formatValue(value);
+        val.appendChild(main);
+
+        const running = document.createElement('div');
+        running.className = 'running';
+        running.textContent = formatValue(runningTotals[dayNum]);
+        running.setAttribute('aria-label', `Running weekly total ${formatValue(runningTotals[dayNum])}`);
+        val.appendChild(running);
+
+        cell.appendChild(val);
+      }
+
+      cell.addEventListener('click', () => editDay(dayNum));
+    }
+
+    grid.appendChild(cell);
+  }
+}
+
+async function editDay(day){
+  const current = monthData[day];
+  const promptText = `${MONTH_NAMES[viewMonth]} ${day}, ${viewYear} — enter P&L (blank to clear):`;
+  const input = window.prompt(promptText, current !== undefined ? String(current) : '');
+  if (input === null) return; // cancelled
+
+  const trimmed = input.trim();
+  if (trimmed === ''){
+    delete monthData[day];
+  } else {
+    const num = parseFloat(trimmed.replace(/,/g, ''));
+    if (isNaN(num)){
+      window.alert('Enter a valid number, or leave blank to clear.');
+      return;
+    }
+    monthData[day] = num;
+  }
+  saveMonth(viewYear, viewMonth, currentAccount, monthData);
+  render();
+}
+
+function goPrev(){
+  viewMonth--;
+  if (viewMonth < 0){ viewMonth = 11; viewYear--; }
+  render();
+}
+function goNext(){
+  viewMonth++;
+  if (viewMonth > 11){ viewMonth = 0; viewYear++; }
+  render();
+}
+
+el('prevBtn').addEventListener('click', goPrev);
+el('nextBtn').addEventListener('click', goNext);
+el('acct1Btn').addEventListener('click', () => { currentAccount = 1; render(); });
+el('acct2Btn').addEventListener('click', () => { currentAccount = 2; render(); });
+el('acctNameEl').addEventListener('click', () => {
+  const current = loadName(currentAccount);
+  const input = window.prompt(`Name for account ${currentAccount}:`, current);
+  if (input === null) return; // cancelled
+  saveName(currentAccount, input.trim());
+  render();
+});
+
+// jump overlay
+function openJump(){
+  const sel = el('jumpMonth');
+  sel.innerHTML = '';
+  MONTH_NAMES.forEach((name, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = name;
+    if (i === viewMonth) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  el('jumpYear').value = viewYear;
+  el('overlay').classList.add('show');
+}
+function closeJump(){
+  el('overlay').classList.remove('show');
+}
+el('titleEl').addEventListener('click', openJump);
+el('jumpCancel').addEventListener('click', closeJump);
+el('jumpGo').addEventListener('click', () => {
+  const m = parseInt(el('jumpMonth').value, 10);
+  const y = parseInt(el('jumpYear').value, 10);
+  if (isNaN(y) || y < 1 || y > 9999){
+    window.alert('Enter a valid year.');
+    return;
+  }
+  viewMonth = m;
+  viewYear = y;
+  closeJump();
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
